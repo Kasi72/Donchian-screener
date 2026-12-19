@@ -20,6 +20,15 @@ describe("NSE trading calendar", () => {
       kind: "SPECIAL",
       windows: [{ openMinutes: 13 * 60 + 45, closeMinutes: 14 * 60 + 45 }],
     });
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 12, day: 18 }).kind).toBe(
+      "REGULAR",
+    );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 11, day: 10 }).kind).toBe(
+      "CLOSED",
+    );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 12, day: 25 }).kind).toBe(
+      "CLOSED",
+    );
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2027, month: 1, day: 4 }).kind).toBe(
       "UNSUPPORTED",
     );

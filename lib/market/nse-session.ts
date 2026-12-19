@@ -98,12 +98,13 @@ export function createNseTradingCalendar(
 /**
  * NSE Capital Market calendar maintained from official exchange circulars:
  * CMTR59722 (2024), CMTR65587 (2025), and CMTR71775 (2026).
- * The range ends at the repository's review date. A newly announced date must
- * be added explicitly; dates outside this range are never assumed open.
+ * The range ends at the latest published 2026 NSE equity calendar date. A
+ * newly announced date must be added explicitly; dates outside this range are
+ * never assumed open.
  */
 export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
   supportedFrom: "2024-01-01",
-  supportedThrough: "2026-11-07",
+  supportedThrough: "2026-12-31",
   holidays: [
     "2024-01-26",
     "2024-03-08",
@@ -145,6 +146,9 @@ export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
     "2026-09-14",
     "2026-10-02",
     "2026-10-20",
+    "2026-11-10",
+    "2026-11-24",
+    "2026-12-25",
   ],
   specialSessions: {
     "2024-01-20": [
