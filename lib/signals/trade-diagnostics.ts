@@ -61,9 +61,9 @@ export function calculateTradeDiagnostics({
   providerConsensus?: "AGREED" | "DIVERGED" | "SINGLE_SOURCE" | "UNAVAILABLE";
 }): TradeDiagnostics {
   const calibrated = sequential.calibratedProbability;
-  const dailyComplete = windowAudit !== undefined && windowAudit.complete && windowAudit.expectedSessions > 0 &&
+  const dailyComplete = windowAudit !== undefined && !windowAudit.provisional && windowAudit.complete && windowAudit.expectedSessions > 0 &&
     windowAudit.observedSessions === windowAudit.expectedSessions && windowAudit.missingSessions === 0;
-  const intradayComplete = intradayWindowAudit !== undefined && intradayWindowAudit.complete &&
+  const intradayComplete = intradayWindowAudit !== undefined && !intradayWindowAudit.provisional && intradayWindowAudit.complete &&
     intradayWindowAudit.expectedBars > 0 && intradayWindowAudit.observedBars === intradayWindowAudit.expectedBars &&
     intradayWindowAudit.missingBars === 0;
   const dataQuality: DataQualityStatus = (dailyComplete || intradayComplete) && providerConsensus === "AGREED"

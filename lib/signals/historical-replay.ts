@@ -1,3 +1,4 @@
+import { MINIMUM_CANDLE_COUNT } from "@/lib/market/normalize-candles";
 import type { UniverseInstrument } from "@/lib/domain/types";
 import type { Candle, Timeframe } from "@/lib/market/provider";
 import { scanSymbol } from "./scan-symbol";
@@ -21,7 +22,7 @@ export async function replayHistoricalSignals(
   const signals = [];
   const statusCounts: Record<string, number> = {};
   let nextSignalIndex = 0;
-  for (let i = 20; i < candles.length; i++) {
+  for (let i = MINIMUM_CANDLE_COUNT - 1; i < candles.length; i++) {
     // Prefix-only provider is the leakage barrier; future candles are visible
     // solely to the separate outcome evaluator after the signal is frozen.
     const result = await scanSymbol(instrument, timeframe, {

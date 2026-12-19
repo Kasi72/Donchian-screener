@@ -5,8 +5,13 @@ import { scanSymbol } from "@/lib/signals/scan-symbol";
 import * as scanner from "@/lib/signals/scan-symbol";
 import type { BuyRecommendation } from "@/lib/signals/scan-symbol";
 
+function hourlyTime(i: number) {
+  const session = Math.floor(i / 7);
+  return Date.UTC(2024, 6, 22 + session + 2 * Math.floor(session / 5), 3 + i % 7, 45);
+}
+
 function fixture() {
-  const candle = (time: number, low = 110, high = 112, close = 111) => ({ time: time * 60_000, open: close, low, high, close, volume: 1000 });
+  const candle = (time: number, low = 110, high = 112, close = 111) => ({ time: hourlyTime(time), open: close, low, high, close, volume: 1000 });
   const candles = Array.from({ length: 100 }, (_, i) => candle(i));
   candles[85] = candle(85, 90, 110, 100);
   candles[86] = candle(86, 108, 114, 112);
@@ -25,10 +30,11 @@ it("replays the production signal engine with prefix-only data", async () => {
     status: "OK", candles, asOf: candles[99].time, adjustmentMode: "RAW",
   }) });
   const replay = await replayHistoricalSignals(instrument, "1h", candles, { slippageBps: 0, feeBps: 0 });
+  expect(Object.values(replay.statusCounts).reduce((a,b) => a+b, 0)).toBe(1);
   const signal = replay.trades.find((t) => t.signalIndex === 99);
   expect(signal?.recommendation).toEqual(direct.recommendation);
   expect(signal?.outcome.outcome).toBe("NO_ENTRY_DATA");
-  const future = [...candles, { time: 100 * 60_000, open: 102, high: 120, low: 101, close: 115, volume: 1000 }];
+  const future = [...candles, { time: hourlyTime(100), open: 102, high: 120, low: 101, close: 115, volume: 1000 }];
   const extended = await replayHistoricalSignals(instrument, "1h", future, { slippageBps: 0, feeBps: 0 });
   expect(extended.trades.find((t) => t.signalIndex === 99)?.recommendation).toEqual(signal?.recommendation);
   expect(extended.trades.find((t) => t.signalIndex === 99)?.outcome.outcome).toBe("TARGET1");
@@ -41,7 +47,7 @@ it("rejects duplicate or malformed history instead of changing candle counts", a
 });
 
 it("records overlapping prediction observations while keeping portfolio trades non-overlapping", async () => {
-  const candles = Array.from({ length: 35 }, (_, i) => ({ time: i * 60_000, open: 100, high: 105, low: 95, close: 100, volume: 1000 }));
+  const candles = Array.from({ length: 114 }, (_, i) => ({ time: i * 60_000, open: 100, high: 105, low: 95, close: 100, volume: 1000 }));
   const spy = vi.spyOn(scanner, "scanSymbol").mockImplementation(async (_instrument, _timeframe, provider) => {
     const response = await provider.getCandles("RELIANCE.NS", "1h");
     if (response.status !== "OK") throw new Error("fixture response");

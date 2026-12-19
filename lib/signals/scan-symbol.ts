@@ -244,6 +244,13 @@ export async function scanSymbol(
     return { symbol: instrument.symbol, status: "INSUFFICIENT_HISTORY" };
   }
 
+  if (candleResponse.asOf !== candleResponse.candles[signalIndex].time ||
+      candleResponse.candles.some((c, i, rows) => c.low <= 0 || c.volume < 0 ||
+        c.low > Math.min(c.open, c.close) || c.high < Math.max(c.open, c.close) ||
+        !Number.isFinite(new Date(c.time).getTime()) || (i > 0 && c.time <= rows[i - 1].time))) {
+    return { symbol: instrument.symbol, status: "INVALID_CANDLES" };
+  }
+
   try {
     const tickResolution = resolveNseTickSize(
       resolvedInstrument,
@@ -355,6 +362,9 @@ export async function scanSymbol(
       target1: levels.target1,
     });
 
+    if (windowAudit?.provisional || intradayWindowAudit?.provisional) {
+      tier.warnings.push("Calendar coverage is provisional. Check the exchange schedule before trading.");
+    }
     const recommendation: BuyRecommendation = {
       recommendation: "BUY",
       symbol: instrument.symbol,
@@ -401,6 +411,7 @@ export async function scanSymbol(
         tickResolution.tickSize,
       ),
       ...(windowAudit ? { windowAudit } : {}),
+      ...(intradayWindowAudit ? { intradayWindowAudit } : {}),
       anchorIndex: selected.anchor.index,
       anchorBarsAgo: signalIndex - selected.anchor.index,
       anchorTime: selected.anchor.time,
@@ -431,9 +442,9 @@ export async function scanSymbol(
       tradeDiagnostics,
       signalTier: tier.tier,
       tierScore: tier.tierScore,
-      entryReadiness: executionQuality.status === "SKIP"
+      entryReadiness: executionQuality.status === "SKIP" || tier.entryReadiness === "SKIP"
         ? "SKIP"
-        : executionQuality.status === "EXECUTABLE"
+        : executionQuality.status === "EXECUTABLE" && tradeDiagnostics.dataQuality !== "LIMITED"
           ? tier.entryReadiness
           : "REVIEW_RISK",
       tierReason: tier.tierReason,

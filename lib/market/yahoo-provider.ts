@@ -140,6 +140,7 @@ function repairCompletedDailySnapshot(
   quotes: YahooCandle[],
   meta: { regularMarketTime?: Date | string | number; regularMarketPrice?: number } | undefined,
   timeframe: Timeframe,
+  now: Date,
 ): YahooCandle[] {
   if (timeframe !== "1d" || quotes.length === 0) return quotes;
   const marketTime = meta?.regularMarketTime === undefined
@@ -156,6 +157,8 @@ function repairCompletedDailySnapshot(
   }, undefined);
   if (latest === undefined || latest.close !== null && latest.close !== undefined) return quotes;
   const latestTime = new Date(latest.date).getTime();
+  const istDay = (ms: number) => Math.floor((ms + 330 * 60_000) / 86_400_000);
+  if (marketTime > now.getTime() || istDay(latestTime) !== istDay(marketTime)) return quotes;
   const marketSessionComplete = nseCandleEligibility(latestTime, timeframe, new Date(marketTime)) === "COMPLETE";
   if (!marketSessionComplete || marketPrice < (latest.low ?? -Infinity) || marketPrice > (latest.high ?? Infinity)) {
     return quotes;
@@ -216,7 +219,7 @@ export class YahooMarketDataProvider implements MarketDataProvider {
           signal,
         );
         const source = normalizeCandles(
-          repairCompletedDailySnapshot(result.quotes, result.meta, sourceTimeframe),
+          repairCompletedDailySnapshot(result.quotes, result.meta, sourceTimeframe, now),
           sourceTimeframe,
           now,
           {
@@ -244,7 +247,7 @@ export class YahooMarketDataProvider implements MarketDataProvider {
             consensus: "SINGLE_SOURCE",
           },
         };
-        if (response.status !== "PROVIDER_RATE_LIMITED") {
+        if (response.status === "OK") {
           this.cache?.set(cacheKey, response);
         }
         return response;

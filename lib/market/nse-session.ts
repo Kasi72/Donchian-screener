@@ -435,7 +435,7 @@ function latestIntradayClose(
   for (const window of session.windows) {
     const open = today + window.openMinutes * 60_000;
     const close = today + window.closeMinutes * 60_000;
-    if (nowLocal < open + intervalMinutes * 60_000) break;
+    if (nowLocal < Math.min(close, open + intervalMinutes * 60_000)) break;
     const candidate =
       nowLocal >= close
         ? close

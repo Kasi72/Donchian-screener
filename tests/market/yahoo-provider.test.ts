@@ -299,3 +299,18 @@ describe("YahooMarketDataProvider", () => {
     expect(receivedSignal?.aborted).toBe(true);
   });
 });
+
+it("does not backfill a missing close with another day's price or cache stale data", async () => {
+  const quotes = ["12","13"].map(day => ({ date: new Date(`2026-08-${day}T09:15:00+05:30`),
+    open: 100, high: 105, low: 99, close: day === "12" ? 102 : null, volume: 1000 }));
+  const client = { chart: vi.fn().mockResolvedValue({ quotes, meta: {
+    regularMarketTime: new Date("2026-08-14T15:30:00+05:30"), regularMarketPrice: 103,
+  } }) };
+  const provider = new YahooMarketDataProvider({ client, cache: new BoundedCandleCache({ maxEntries: 2, ttlMs: 60000 }) });
+  const now = new Date("2026-08-14T16:00:00+05:30");
+  const result = await provider.getCandles("ACC.NS", "1d", now);
+  expect(result.status).toBe("STALE_DATA");
+  expect(result.candles).toHaveLength(1);
+  await provider.getCandles("ACC.NS", "1d", now);
+  expect(client.chart).toHaveBeenCalledTimes(2);
+});

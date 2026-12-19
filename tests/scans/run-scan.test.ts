@@ -1,3 +1,4 @@
+import { NSE_TRADING_CALENDAR } from "@/lib/market/nse-session";
 import Papa from "papaparse";
 import { describe, expect, it, vi } from "vitest";
 
@@ -69,6 +70,15 @@ function buyFixture(): Candle[] {
   candles[92] = candle(92, 108, 111, 110);
   candles[93] = candle(93, 109, 112, 111);
   candles[99] = candle(99, 95.02, 108, 102);
+  // 100 consecutive trading sessions ending 7 June 2024.
+  let day = Date.UTC(2024, 5, 7, 3, 45);
+  for (let i = candles.length - 1; i >= 0; i--) {
+    const date = new Date(day);
+    const session = NSE_TRADING_CALENDAR.sessionFor({ year: 2024, month: date.getUTCMonth() + 1, day: date.getUTCDate() });
+    if (session.windows) candles[i].time = day;
+    else i++;
+    day -= 86_400_000;
+  }
   return candles;
 }
 
@@ -107,15 +117,15 @@ describe("scanSymbol", () => {
         symbol: "RELIANCE",
         yahooSymbol: "RELIANCE.NS",
         timeframe: "1d",
-        signalTime: 99 * 60_000,
+        signalTime: Date.UTC(2024, 5, 7, 3, 45),
         autoPeriod: 14,
         probability: null,
         entry: 102,
         currentLdc: 95.01,
         previousLdc: 90,
-        anchorTime: 85 * 60_000,
+        anchorTime: buyFixture()[85].time,
         strategyVersion: "rules-v1",
-        dataAsOf: 99 * 60_000,
+        dataAsOf: Date.UTC(2024, 5, 7, 3, 45),
         adjustmentMode: "BACK_ADJUSTED",
         tickSize: 0.05,
         tickPolicy: "nse-cm-legacy-0.05-v1",
@@ -131,7 +141,7 @@ describe("scanSymbol", () => {
           relativeVolume: expect.any(Number),
           higherTimeframeAgreement: 0,
         },
-        higherTimeframeInput: "NEUTRAL_UNAVAILABLE",
+        higherTimeframeInput: "BEARISH",
         anchorRationale: expect.stringContaining("confirmed pivot low"),
       },
     });
@@ -181,9 +191,18 @@ describe("scanSymbol", () => {
     expect(result.message).toContain("dependency window");
   });
 
+  it("rejects out-of-order history and a mismatched provider timestamp", async () => {
+    const rows = buyFixture();
+    const snapshot = completed(rows);
+    snapshot.asOf--;
+    expect((await scanSymbol(instrument("ACC"), "1d", providerReturning(snapshot))).status).toBe("INVALID_CANDLES");
+    [rows[80], rows[81]] = [rows[81], rows[80]];
+    expect((await scanSymbol(instrument("ACC"), "1d", providerReturning(completed(rows)))).status).toBe("INVALID_CANDLES");
+  });
+
   it("rejects a rollover when the signal close is not above its low", async () => {
     const candles = buyFixture();
-    candles[99] = candle(99, 95.02, 108, 95.02);
+    candles[99].close = candles[99].low;
 
     await expect(
       scanSymbol(instrument("CLOSE-AT-LOW"), "1d", providerReturning(completed(candles))),

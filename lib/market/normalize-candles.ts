@@ -28,7 +28,6 @@ export interface NormalizeCandlesOptions {
 }
 
 export const MINIMUM_CANDLE_COUNT = 100;
-const DAY_MS = 24 * 60 * 60_000;
 
 type ValidYahooCandle = Omit<
   YahooCandle,
@@ -210,7 +209,6 @@ export function normalizeCandles(
 
   const unique = new Map<number, Omit<Candle, "time">>();
   let hasInvalidPayload = false;
-  let ignoredLatestPartial = false;
   const latestCandidateTime = candidates.at(-1)?.time;
   const validPayloadTimes = new Set(
     candidates
@@ -225,7 +223,6 @@ export function normalizeCandles(
       // corrupt. Preserve strict rejection for malformed older rows and for
       // malformed duplicates that share a timestamp with a valid quote.
       if (candidate.time === latestCandidateTime && !validPayloadTimes.has(candidate.time) && hasMissingOhlcv(candidate.quote)) {
-        ignoredLatestPartial = true;
         continue;
       }
       hasInvalidPayload = true;
@@ -248,7 +245,8 @@ export function normalizeCandles(
   const candles: Candle[] = [];
   for (const [time, quote] of unique) candles.push({ time, ...quote });
 
-  if (hasUnsupportedCalendar || latestExpectedNseCompletion(timeframe, now, calendar) === undefined) {
+  const expectedCompletion = latestExpectedNseCompletion(timeframe, now, calendar);
+  if (hasUnsupportedCalendar || expectedCompletion === undefined) {
     return response("DATA_QUALITY_LIMITATION", candles, adjustmentMode);
   }
   if (hasUnparseableTimestamp || hasInvalidSession || hasInvalidPayload) {
@@ -256,21 +254,9 @@ export function normalizeCandles(
   }
 
   const asOf = candles.at(-1)?.time ?? 0;
-  const expectedCompletion = latestExpectedNseCompletion(timeframe, now, calendar)!;
   const actualCompletion = asOf === 0 ? undefined : nseCandleCompletion(asOf, timeframe, calendar);
-  const partialLagLimit = timeframe === "1d" ? 3 * DAY_MS
-    : timeframe === "1wk" ? 10 * DAY_MS
-      : timeframe === "1mo" ? 35 * DAY_MS
-        : 0;
-  const partialSnapshotLagAllowed =
-    ignoredLatestPartial &&
-    actualCompletion !== undefined &&
-    expectedCompletion - actualCompletion <= partialLagLimit;
-  if (
-    asOf !== 0 &&
-    (actualCompletion === undefined ||
-      (actualCompletion < expectedCompletion && !partialSnapshotLagAllowed))
-  ) {
+  // Keep older candles for diagnostics only, never as a substitute signal.
+  if (asOf !== 0 && actualCompletion !== expectedCompletion) {
     return response("STALE_DATA", candles, adjustmentMode);
   }
 

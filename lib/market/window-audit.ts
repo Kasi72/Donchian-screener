@@ -6,12 +6,14 @@ export interface DailyCandleWindowAudit {
   observedSessions: number;
   missingSessions: number;
   complete: boolean;
+  provisional?: boolean;
 }
 
 export interface IntradayCandleWindowAudit {
   expectedBars: number;
   observedBars: number;
   missingBars: number;
+  provisional?: boolean;
   complete: boolean;
 }
 
@@ -41,12 +43,6 @@ function dayEpoch(time: number): number {
   return Date.UTC(year, month - 1, day);
 }
 
-function isOpen(calendar: NseTradingCalendar, time: number): boolean {
-  const { year, month, day } = dateParts(time);
-  const session = calendar.sessionFor({ year, month, day });
-  return session.kind === "REGULAR" || session.kind === "SPECIAL";
-}
-
 export function auditDailyCandleWindow(
   candles: readonly Candle[],
   startIndex: number,
@@ -69,37 +65,27 @@ export function auditDailyCandleWindow(
     candles.slice(startIndex, endIndex + 1).map(({ time }) => dateKey(time)),
   );
   let expectedSessions = 0;
-  for (let day = start; day <= end; day += 24 * 60 * 60_000) {
-    if (isOpen(calendar, day)) expectedSessions += 1;
+  let observedSessions = 0;
+  let provisional = false;
+  for (let day = start; day <= end; day += 86_400_000) {
+    const session = calendar.sessionFor(dateParts(day));
+    if (session.kind === "UNSUPPORTED" || session.kind === "FALLBACK") provisional = true;
+    if (!session.windows) continue;
+    expectedSessions++;
+    if (observed.has(dateKey(day))) observedSessions++;
   }
-
-  const observedSessions = [...observed].filter((key) => {
-    const [year, month, day] = key.split("-").map(Number);
-    return calendar.sessionFor({ year, month, day }).kind === "REGULAR" ||
-      calendar.sessionFor({ year, month, day }).kind === "SPECIAL";
-  }).length;
   const missingSessions = Math.max(0, expectedSessions - observedSessions);
   return {
     expectedSessions,
     observedSessions,
     missingSessions,
-    complete: missingSessions === 0,
+    complete: missingSessions === 0 && expectedSessions > 0 && observed.size === endIndex - startIndex + 1,
+    ...(provisional ? { provisional } : {}),
   };
 }
 
 const INTRADAY_MINUTES: Record<"5m" | "15m" | "1h", number> = { "5m": 5, "15m": 15, "1h": 60 };
-const KOLKATA_DATE_TIME = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
-});
-
-function localDateKey(time: number): string {
-  return KOLKATA_DATE_TIME.format(new Date(time));
-}
-
-/**
- * Audits continuity inside each exchange session. It deliberately does not
- * infer bars across overnight/session boundaries, where a large gap is valid.
- */
+// Enumerate scheduled starts, not just gaps between adjacent observations.
 export function auditIntradayCandleWindow(
   candles: readonly Candle[], startIndex: number, endIndex: number, timeframe: "5m" | "15m" | "1h",
 ): IntradayCandleWindowAudit {
@@ -107,19 +93,35 @@ export function auditIntradayCandleWindow(
     throw new RangeError("Intraday candle window indices are invalid");
   }
   const intervalMs = INTRADAY_MINUTES[timeframe] * 60_000;
-  let expectedBars = endIndex - startIndex + 1;
-  let observedBars = expectedBars;
-  for (let i = startIndex + 1; i <= endIndex; i += 1) {
-    const previous = candles[i - 1];
-    const current = candles[i];
-    if (localDateKey(previous.time) !== localDateKey(current.time)) continue;
-    const delta = current.time - previous.time;
-    if (!Number.isFinite(delta) || delta <= 0) {
-      observedBars -= 1;
-      continue;
+  const first = candles[startIndex].time;
+  const last = candles[endIndex].time;
+  const expected = new Set<number>();
+  let provisional = false;
+  for (let day = dayEpoch(first); day <= dayEpoch(last); day += 86_400_000) {
+    const session = NSE_TRADING_CALENDAR.sessionFor(dateParts(day));
+    if (session.kind === "UNSUPPORTED" || session.kind === "FALLBACK") provisional = true;
+    for (const window of session.windows ?? []) {
+      const open = day + (window.openMinutes - 330) * 60_000;
+      const close = day + (window.closeMinutes - 330) * 60_000;
+      // Special sessions can be supplied on the ordinary Yahoo hourly grid.
+      const offset = ((window.openMinutes - 555) * 60_000 % intervalMs + intervalMs) % intervalMs;
+      const grid = session.kind === "SPECIAL" && offset && candles.slice(startIndex, endIndex + 1)
+        .some(({ time }) => time >= open - offset && time < close && (time - open + offset) % intervalMs === 0)
+        ? open - offset : open;
+      for (let time = grid; time < close; time += intervalMs) {
+        if (time >= first && time <= last) expected.add(time);
+      }
     }
-    if (delta > intervalMs) expectedBars += Math.max(0, Math.round(delta / intervalMs) - 1);
   }
-  const missingBars = Math.max(0, expectedBars - observedBars);
-  return { expectedBars, observedBars, missingBars, complete: missingBars === 0 };
+  const observed = new Set<number>();
+  let ordered = true;
+  for (let i = startIndex; i <= endIndex; i++) {
+    const time = candles[i].time;
+    if (i > startIndex && time <= candles[i - 1].time) ordered = false;
+    if (expected.has(time)) observed.add(time);
+  }
+  const missingBars = expected.size - observed.size;
+  return { expectedBars: expected.size, observedBars: observed.size, missingBars,
+    complete: ordered && missingBars === 0 && observed.size === endIndex - startIndex + 1,
+    ...(provisional ? { provisional } : {}) };
 }

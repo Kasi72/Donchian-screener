@@ -30,6 +30,7 @@ export async function runScan(
   provider: MarketDataProvider,
   options: RunScanOptions = {},
 ): Promise<ScanItemResult[]> {
+  const now = options.now ?? new Date();
   const results = new Array<ScanItemResult>(instruments.length);
   const itemTimeoutMs = Math.max(
     1,
@@ -41,7 +42,7 @@ export async function runScan(
   let benchmarkCandles: Awaited<ReturnType<MarketDataProvider["getCandles"]>>["candles"] | undefined;
   if (options.includeMarketContext && !options.signal?.aborted) {
     try {
-      const benchmark = await provider.getCandles(benchmarkSymbol, timeframe, options.now, {
+      const benchmark = await provider.getCandles(benchmarkSymbol, timeframe, now, {
         signal: options.signal,
         deadlineMs: Date.now() + itemTimeoutMs,
       });
@@ -71,7 +72,7 @@ export async function runScan(
         ? { getCandles: async () => benchmarkResponse! }
         : provider;
       return await scanSymbol(instrument, timeframe, symbolProvider, {
-        now: options.now,
+        now,
         signal: controller.signal,
         deadlineMs,
         ...(benchmarkCandles ? { benchmarkCandles, benchmarkSymbol } : {}),

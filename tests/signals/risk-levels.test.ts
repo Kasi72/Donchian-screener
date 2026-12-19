@@ -101,3 +101,15 @@ describe("trade levels", () => {
     expect(levels?.hasTarget1Room).toBe(false);
   });
 });
+
+it("does not look through nearer resistance to justify Target 1", () => {
+  const rows = levelsFixture();
+  rows[5] = candle(5, 102.15);
+  expect(calculateTradeLevels(rows, 17, 0, 0.05)).toMatchObject({ reactionHigh: 102.15, hasTarget1Room: false });
+});
+
+it("refuses a nonpositive protective stop", () => {
+  const rows = levelsFixture();
+  rows[17] = candle(17, 1, 0.01, 0.5);
+  expect(calculateTradeLevels(rows, 17, 0, 0.05)).toBeNull();
+});

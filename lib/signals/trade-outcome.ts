@@ -47,6 +47,7 @@ export function evaluateTradeOutcome(
 ): TradeOutcome {
   const horizon = options.horizon ?? policy.maximumHoldingCandles;
   if (!Number.isInteger(signalIndex) || signalIndex < 0 || signalIndex >= candles.length ||
+    (levels.tickSize !== undefined && (!Number.isFinite(levels.tickSize) || levels.tickSize <= 0)) ||
     !Number.isInteger(horizon) || horizon < 1 ||
     ![options.slippageBps, options.feeBps].every((n) => Number.isFinite(n) && n >= 0 && n < 10_000) ||
     ![levels.entry, levels.stop, levels.target1, levels.target2].every((n) => Number.isFinite(n) && n > 0) ||
