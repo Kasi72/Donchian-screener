@@ -14,6 +14,15 @@ export interface NseSessionWindow {
 export type NseSessionDay =
   | { kind: "REGULAR"; windows: readonly NseSessionWindow[] }
   | { kind: "SPECIAL"; windows: readonly NseSessionWindow[] }
+  /**
+   * A future weekday outside the maintained circular range.  This is a
+   * deliberately conservative operational fallback: known holidays and
+   * special sessions always win, while an unannounced future weekday is
+   * modelled as the normal cash session so the whole universe is not disabled
+   * at calendar expiry.  Provider zero-volume placeholders are filtered by
+   * normalization, and the fallback is never used for dates before the range.
+   */
+  | { kind: "FALLBACK"; windows: readonly NseSessionWindow[] }
   | { kind: "CLOSED"; windows?: undefined }
   | { kind: "UNSUPPORTED"; windows?: undefined };
 
@@ -26,6 +35,7 @@ export interface NseCalendarDefinition {
   supportedThrough: string;
   holidays: readonly string[];
   specialSessions: Readonly<Record<string, readonly NseSessionWindow[]>>;
+  allowFutureWeekdayFallback?: boolean;
 }
 
 export type NseCandleEligibility =
@@ -79,9 +89,6 @@ export function createNseTradingCalendar(
   return Object.freeze({
     sessionFor(date: KolkataDate): NseSessionDay {
       const key = dateKey(date);
-      if (key < definition.supportedFrom || key > definition.supportedThrough) {
-        return { kind: "UNSUPPORTED" };
-      }
       const special = specialSessions.get(key);
       if (special !== undefined) {
         return { kind: "SPECIAL", windows: special };
@@ -89,6 +96,12 @@ export function createNseTradingCalendar(
       const weekday = new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay();
       if (weekday === 0 || weekday === 6 || holidays.has(key)) {
         return { kind: "CLOSED" };
+      }
+      if (key < definition.supportedFrom || key > definition.supportedThrough) {
+        if (key > definition.supportedThrough && definition.allowFutureWeekdayFallback) {
+          return { kind: "FALLBACK", windows: REGULAR_SESSION };
+        }
+        return { kind: "UNSUPPORTED" };
       }
       return { kind: "REGULAR", windows: REGULAR_SESSION };
     },
@@ -98,9 +111,9 @@ export function createNseTradingCalendar(
 /**
  * NSE Capital Market calendar maintained from official exchange circulars:
  * CMTR59722 (2024), CMTR65587 (2025), and CMTR71775 (2026).
- * The range ends at the latest published 2026 NSE equity calendar date. A
- * newly announced date must be added explicitly; dates outside this range are
- * never assumed open.
+ * The maintained range ends at the latest published 2026 NSE equity calendar
+ * date. Future weekdays use an explicit operational fallback until the next
+ * circular is added; known closures and special sessions remain authoritative.
  */
 export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
   supportedFrom: "2024-01-01",
@@ -166,6 +179,7 @@ export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
     "2024-11-01": [{ openMinutes: 18 * 60, closeMinutes: 19 * 60 }],
     "2025-10-21": [{ openMinutes: 13 * 60 + 45, closeMinutes: 14 * 60 + 45 }],
   },
+  allowFutureWeekdayFallback: true,
 });
 
 interface KolkataParts extends KolkataDate {
@@ -231,7 +245,7 @@ function dateAt(day: number): KolkataDate {
 }
 
 function isOpenSession(day: NseSessionDay): day is Extract<NseSessionDay, { windows: unknown }> {
-  return day.kind === "REGULAR" || day.kind === "SPECIAL";
+  return day.kind === "REGULAR" || day.kind === "SPECIAL" || day.kind === "FALLBACK";
 }
 
 function lastSessionClose(day: number, calendar: NseTradingCalendar): number | undefined {

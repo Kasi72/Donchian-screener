@@ -323,18 +323,28 @@ describe("normalizeCandles", () => {
     ]);
   });
 
-  it("flags dates outside the maintained calendar range as a data-quality limitation", () => {
+  it("keeps future weekday data usable after the maintained calendar range", () => {
     const result = normalizeCandles(
-      [candle(`2027-01-04T09:15:00${IST}`)],
+      [candle(`2027-01-04T09:55:00${IST}`)],
       "5m",
       new Date(`2027-01-04T10:00:00${IST}`),
     );
 
     expect(result).toMatchObject({
-      status: "DATA_QUALITY_LIMITATION",
-      candles: [],
+      status: "INSUFFICIENT_HISTORY",
+      candles: [expect.objectContaining({ time: new Date(`2027-01-04T09:55:00${IST}`).getTime() })],
       adjustmentMode: "RAW",
     });
+  });
+
+  it("drops a future-calendar zero-volume placeholder rather than treating it as a candle", () => {
+    const result = normalizeCandles(
+      [candle(`2027-01-04T09:15:00${IST}`, { open: 100, high: 100, low: 100, close: 100, volume: 0 })],
+      "5m",
+      new Date(`2027-01-04T10:00:00${IST}`),
+    );
+    expect(result.candles).toEqual([]);
+    expect(result.status).toBe("INSUFFICIENT_HISTORY");
   });
 
   it.each([

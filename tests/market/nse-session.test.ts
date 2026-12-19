@@ -30,7 +30,7 @@ describe("NSE trading calendar", () => {
       "CLOSED",
     );
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2027, month: 1, day: 4 }).kind).toBe(
-      "UNSUPPORTED",
+      "FALLBACK",
     );
   });
 
@@ -47,5 +47,21 @@ describe("NSE trading calendar", () => {
     expect(calendar.sessionFor({ year: 2026, month: 8, day: 7 }).kind).toBe("CLOSED");
     expect(calendar.sessionFor({ year: 2026, month: 8, day: 8 }).kind).toBe("SPECIAL");
     expect(calendar.sessionFor({ year: 2026, month: 9, day: 1 }).kind).toBe("UNSUPPORTED");
+  });
+
+  it("uses the future weekday fallback without changing custom strict calendars", () => {
+    const calendar = createNseTradingCalendar({
+      supportedFrom: "2026-01-01",
+      supportedThrough: "2026-12-31",
+      holidays: ["2027-01-01"],
+      specialSessions: {
+        "2027-01-05": [{ openMinutes: 10 * 60, closeMinutes: 11 * 60 }],
+      },
+      allowFutureWeekdayFallback: true,
+    });
+    expect(calendar.sessionFor({ year: 2027, month: 1, day: 4 }).kind).toBe("FALLBACK");
+    expect(calendar.sessionFor({ year: 2027, month: 1, day: 2 }).kind).toBe("CLOSED");
+    expect(calendar.sessionFor({ year: 2027, month: 1, day: 1 }).kind).toBe("CLOSED");
+    expect(calendar.sessionFor({ year: 2027, month: 1, day: 5 }).kind).toBe("SPECIAL");
   });
 });
