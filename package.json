@@ -12,6 +12,7 @@
     "test": "vitest run",
     "backtest:replay": "node scripts/replay-history.mjs",
     "research:dataset": "node scripts/build-prediction-dataset.mjs",
+    "research:validate": "node scripts/validate-setups.mjs",
     "research:models": "python scripts/train_prediction_models.py",
     "test:research": "python -m unittest discover -s scripts -p test_prediction_models.py",
     "test:e2e": "node scripts/run-e2e.mjs",

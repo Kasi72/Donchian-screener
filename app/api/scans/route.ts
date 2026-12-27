@@ -21,6 +21,7 @@ const instrumentSchema = z.object({
 });
 
 const scanRequestSchema = z.object({
+  tracked: z.array(z.string().max(40)).max(MAX_SCAN_ITEMS).optional(),
   instruments: z.array(instrumentSchema).min(1).max(MAX_SCAN_ITEMS),
   timeframe: z.enum(["5m", "15m", "1h", "1d", "1wk", "1mo"]),
 });
@@ -60,7 +61,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     instruments,
     parsed.data.timeframe,
     provider,
-    { signal: request.signal, includeMarketContext: true },
+    { signal: request.signal, includeMarketContext: true, tracked: new Set(parsed.data.tracked) },
   );
   return NextResponse.json({ results });
 }

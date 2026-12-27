@@ -32,6 +32,18 @@ export function traderAssessmentFields(r: BuyRecommendation): Array<[string, str
   if (r.signalOpen !== undefined && r.signalClose !== undefined && r.signalClose <= r.signalOpen)
     warnings.push("Signal candle did not close above its open");
   return [
+    ...(r.decision ? [
+      ["Technical setup", "BUY setup · DC " + r.decision.period + " independently checked"],
+      ["Reversal stage", r.decision.stage],
+      ["Execution permission", r.decision.permission],
+      ["Contradictions", [r.decision.contradiction,...r.decision.reasons].join(" · ")],
+      ["Experimental high trigger", r.decision.trigger >= r.target1 ? "Beyond Target 1 — skip this trigger" : "₹"+r.decision.trigger.toFixed(2)+" · recalculate risk at fill"],
+      ["Demand / acceleration", [r.decision.demand,r.decision.acceleration].map(v=>v==null?"Unavailable":v.toFixed(3)).join(" / ")],
+      ["Five-bar support reclaim", r.decision.reclaim ? "Yes" : "No"],
+      ["Swing breakout scenario", r.decision.structuralTrigger == null ? "No confirmed swing" :
+        r.decision.structuralTrigger >= r.target1 ? "Beyond Target 1 — skip this trigger" :
+        r.decision.structuralTrigger <= r.entry ? "Already crossed — reassess" : "₹"+r.decision.structuralTrigger.toFixed(2)],
+    ] as Array<[string,string]> : []),
     ["Evidence interpretation", `${support}. Confirmation grades are not probabilities or proof of a future reversal.`],
     ["Conflicting evidence", warnings.length ? warnings.join("; ") : "No listed conflict; this does not establish a profitable outcome."],
     ["Prediction readiness", "No validated outcome model is active. Win probability and predictive ranking remain unavailable."],

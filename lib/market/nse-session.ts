@@ -110,15 +110,59 @@ export function createNseTradingCalendar(
 
 /**
  * NSE Capital Market calendar maintained from official exchange circulars:
- * CMTR59722 (2024), CMTR65587 (2025), and CMTR71775 (2026).
+ * CMTR46623 / NMFTM47318 (2021), CMTR50560 (2022), CMTR54757 (2023),
+ * CMTR59722 (2024), CMTR65729 / CMTR65587 (2025), and CMTR71775 (2026).
  * The maintained range ends at the latest published 2026 NSE equity calendar
  * date. Future weekdays use an explicit operational fallback until the next
  * circular is added; known closures and special sessions remain authoritative.
  */
 export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
-  supportedFrom: "2024-01-01",
+  supportedFrom: "2021-01-01",
   supportedThrough: "2026-12-31",
   holidays: [
+    "2021-01-26",
+    "2021-02-19",
+    "2021-03-11",
+    "2021-03-29",
+    "2021-04-02",
+    "2021-04-14",
+    "2021-04-21",
+    "2021-05-13",
+    "2021-07-21",
+    "2021-08-19",
+    "2021-09-10",
+    "2021-10-15",
+    "2021-11-04",
+    "2021-11-05",
+    "2021-11-19",
+    "2022-01-26",
+    "2022-03-01",
+    "2022-03-18",
+    "2022-04-14",
+    "2022-04-15",
+    "2022-05-03",
+    "2022-08-09",
+    "2022-08-15",
+    "2022-08-31",
+    "2022-10-05",
+    "2022-10-24",
+    "2022-10-26",
+    "2022-11-08",
+    "2023-01-26",
+    "2023-03-07",
+    "2023-03-30",
+    "2023-04-04",
+    "2023-04-07",
+    "2023-04-14",
+    "2023-05-01",
+    "2023-06-29",
+    "2023-08-15",
+    "2023-09-19",
+    "2023-10-02",
+    "2023-10-24",
+    "2023-11-14",
+    "2023-11-27",
+    "2023-12-25",
     "2024-01-26",
     "2024-03-08",
     "2024-03-25",
@@ -164,6 +208,9 @@ export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
     "2026-12-25",
   ],
   specialSessions: {
+    "2021-11-04": [{ openMinutes: 18 * 60 + 15, closeMinutes: 19 * 60 + 15 }], // NSE/CMTR/50050
+    "2022-10-24": [{ openMinutes: 18 * 60 + 15, closeMinutes: 19 * 60 + 15 }], // NSE/CMTR/54023
+    "2023-11-12": [{ openMinutes: 18 * 60 + 15, closeMinutes: 19 * 60 + 15 }], // NSE/CMTR/59124
     "2024-01-20": [
       { openMinutes: 9 * 60 + 15, closeMinutes: 10 * 60 },
       { openMinutes: 11 * 60 + 30, closeMinutes: 12 * 60 + 30 },
@@ -176,8 +223,10 @@ export const NSE_TRADING_CALENDAR = createNseTradingCalendar({
       { openMinutes: 9 * 60 + 15, closeMinutes: 10 * 60 },
       { openMinutes: 11 * 60 + 30, closeMinutes: 12 * 60 + 30 },
     ],
+    "2025-02-01": REGULAR_SESSION, // NSE/CMTR/65729: live Union Budget Saturday session.
     "2024-11-01": [{ openMinutes: 18 * 60, closeMinutes: 19 * 60 }],
     "2025-10-21": [{ openMinutes: 13 * 60 + 45, closeMinutes: 14 * 60 + 45 }],
+    "2026-02-01": REGULAR_SESSION,
   },
   allowFutureWeekdayFallback: true,
 });
@@ -273,7 +322,7 @@ function lastTradingDayOfWeek(
   monday: number,
   calendar: NseTradingCalendar,
 ): number | undefined {
-  return latestTradingDayOnOrBefore(monday + 4 * DAY_MS, calendar);
+  return latestTradingDayOnOrBefore(monday + 6 * DAY_MS, calendar);
 }
 
 function lastTradingDayOfMonth(

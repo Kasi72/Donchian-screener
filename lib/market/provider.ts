@@ -29,6 +29,7 @@ export interface CandleProvenance {
 }
 
 export interface CandleResponse {
+  aggregateAudit?: Array<{time:number;complete:boolean;expected:number;observed:number;unsupported:number;invalid:number}>;
   status: CandleStatus;
   candles: Candle[];
   asOf: number;

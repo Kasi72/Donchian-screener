@@ -96,7 +96,7 @@ function columnValue(result: ScanItemResult, column: ResultColumn): string | num
     case "tierScore":
       return recommendation?.tierScore;
     case "entryReadiness":
-      return recommendation?.entryReadiness;
+      return recommendation?.decision?.permission ?? recommendation?.entryReadiness;
     case "entry":
       return recommendation?.entry;
     case "stop":

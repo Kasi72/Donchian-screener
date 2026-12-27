@@ -1,4 +1,5 @@
 import type { UniverseInstrument } from "@/lib/domain/types";
+import { assessSetup, nearestLowerPeriod } from "./decision";
 import {
   resolveCanonicalNseInstrument,
   resolveNseTickSize,
@@ -51,6 +52,7 @@ import {
 } from "./strategy-config";
 
 export interface BuyRecommendation {
+  decision?: ReturnType<typeof assessSetup>;
   recommendation: "BUY";
   symbol: string;
   yahooSymbol: string;
@@ -140,6 +142,7 @@ export type ScanStatus =
   | "PROVIDER_ERROR";
 
 export interface ScanItemResult {
+  followup?: Candle[];
   symbol: string;
   status: ScanStatus;
   recommendation?: BuyRecommendation;
@@ -275,6 +278,10 @@ export async function scanSymbol(
       return { symbol: instrument.symbol, status: "NO_SIGNAL" };
     }
     const selected = selection.selected;
+    if (nearestLowerPeriod(candleResponse.candles, signalIndex, tickResolution.tickSize) !== selected.period ||
+        selected.anchor.index !== signalIndex - selected.period) {
+      return { symbol: instrument.symbol, status: "CALCULATION_ERROR", message: "Independent channel length check failed." };
+    }
     if (
       !isExactPeriodCandidate(
         candleResponse.candles,
@@ -289,6 +296,15 @@ export async function scanSymbol(
       selected.anchor.index,
       Math.max(0, signalIndex - 30),
     );
+    if(timeframe==="1wk" || timeframe==="1mo"){
+      const audit=new Map(candleResponse.aggregateAudit?.map(a=>[a.time,a]));
+      const valid=candleResponse.candles.slice(dependencyStartIndex,signalIndex+1).every(c=>{
+        const a=audit.get(c.time);
+        return a?.complete===true && a.expected>0 && a.expected===a.observed && a.unsupported===0 && a.invalid===0;
+      });
+      if(!valid) return {symbol:instrument.symbol,status:"DATA_QUALITY_LIMITATION",
+        message:"Weekly/monthly dependency window has missing daily sessions or unverified calendar coverage."};
+    }
     const windowAudit =
       timeframe === "1d"
         ? auditDailyCandleWindow(
@@ -353,6 +369,10 @@ export async function scanSymbol(
       providerConsensus: candleResponse.provenance?.consensus ?? "UNAVAILABLE",
     });
     const executionQuality = assessExecutionQuality(candleResponse.candles, signalIndex, timeframe, levels);
+    if(timeframe==="1wk" || timeframe==="1mo"){
+      tradeDiagnostics.dataQuality=candleResponse.provenance?.consensus==="AGREED"?"VERIFIED":"SESSION_WINDOW_COMPLETE";
+      tradeDiagnostics.validationNotes?.push("Every daily session in the aggregate dependency window was checked.");
+    }
     const tier = classifySignalTier({
       confirmation,
       sequential: sequentialEvidence,
@@ -461,6 +481,9 @@ export async function scanSymbol(
       ...(resolvedInstrument.industry ? { industry: resolvedInstrument.industry } : {}),
     };
 
+    recommendation.decision = assessSetup(recommendation, candleResponse.candles, signalAtr);
+    if (recommendation.entryReadiness !== "SKIP" && ["REVIEW RISK","UNVERIFIED"].includes(recommendation.decision.permission))
+      recommendation.entryReadiness = "REVIEW_RISK";
     return { symbol: instrument.symbol, status: "BUY", recommendation };
   } catch {
     return {

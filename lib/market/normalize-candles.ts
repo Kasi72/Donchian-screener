@@ -177,6 +177,8 @@ export function normalizeCandles(
       (candidate): candidate is { quote: YahooCandle; index: number; time: number } => {
         if (candidate.time === null) return false;
         const session = calendar.sessionFor(kolkataDate(candidate.time));
+        if (timeframe === "1d" && session.kind === "CLOSED" &&
+            isWhollyEmptyPlaceholder(candidate.quote)) return false;
         // Yahoo can emit synthetic zero-volume flat rows for exchange holidays
         // and for dates outside the maintained holiday circular. They are not
         // traded candles and must never enter Donchian windows. Real quiet

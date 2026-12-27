@@ -181,6 +181,7 @@ export function buildWhatsAppSummary(recommendation: BuyRecommendation): string 
   return [
     `📈 *${recommendation.symbol} — ${state}*`,
     `🟢 Signal: BUY | ${recommendation.timeframe}`,
+    ...(recommendation.decision ? [`🔎 ${recommendation.decision.stage} · Execution: ${recommendation.decision.permission} · Conflicts: ${recommendation.decision.contradiction}`] : []),
     `🎯 Entry: ${money(recommendation.entry)}`,
     `🛡️ Stop: ${money(recommendation.stop)} (risk ${money(risk)} / ${riskPct.toFixed(2)}%)`,
     `✅ Target 1: ${money(recommendation.target1)} (${t1R.toFixed(2)}R)`,

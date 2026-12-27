@@ -200,6 +200,18 @@ describe("scanSymbol", () => {
     expect((await scanSymbol(instrument("ACC"), "1d", providerReturning(completed(rows)))).status).toBe("INVALID_CANDLES");
   });
 
+  it.each(["1wk","1mo"] as const)("requires source-session evidence for a %s BUY", async timeframe => {
+    const snapshot=completed();
+    const rejected=await scanSymbol(instrument("ACC"),timeframe,providerReturning(snapshot));
+    expect(rejected.status).toBe("DATA_QUALITY_LIMITATION");
+    snapshot.aggregateAudit=snapshot.candles.map(c=>({time:c.time,complete:true,expected:5,observed:5,unsupported:0,invalid:0}));
+    const accepted=await scanSymbol(instrument("ACC"),timeframe,providerReturning(snapshot));
+    expect(accepted.status).toBe("BUY");
+    expect(accepted.recommendation?.tradeDiagnostics?.dataQuality).toBe("SESSION_WINDOW_COMPLETE");
+    snapshot.aggregateAudit.at(-1)!.observed=4;
+    expect((await scanSymbol(instrument("ACC"),timeframe,providerReturning(snapshot))).status).toBe("DATA_QUALITY_LIMITATION");
+  });
+
   it("rejects a rollover when the signal close is not above its low", async () => {
     const candles = buyFixture();
     candles[99].close = candles[99].low;

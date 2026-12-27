@@ -7,7 +7,27 @@ import {
 
 describe("NSE trading calendar", () => {
   it("classifies maintained weekdays, holidays, weekends, special sessions, and unknown dates", () => {
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2021, month: 2, day: 19 }).kind).toBe(
+      "CLOSED",
+    );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2022, month: 10, day: 24 })).toEqual({
+      kind: "SPECIAL",
+      windows: [{ openMinutes: 18 * 60 + 15, closeMinutes: 19 * 60 + 15 }],
+    });
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2023, month: 11, day: 12 })).toEqual({
+      kind: "SPECIAL",
+      windows: [{ openMinutes: 18 * 60 + 15, closeMinutes: 19 * 60 + 15 }],
+    });
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2023, month: 6, day: 28 }).kind).toBe(
+      "REGULAR",
+    );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2023, month: 6, day: 29 }).kind).toBe(
+      "CLOSED",
+    );
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 8, day: 7 }).kind).toBe(
+      "REGULAR",
+    );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 1, day: 15 }).kind).toBe(
       "REGULAR",
     );
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 3, day: 3 }).kind).toBe(
@@ -16,9 +36,16 @@ describe("NSE trading calendar", () => {
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 8, day: 8 }).kind).toBe(
       "CLOSED",
     );
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 11, day: 8 }).kind).toBe(
+      "CLOSED",
+    );
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2025, month: 10, day: 21 })).toEqual({
       kind: "SPECIAL",
       windows: [{ openMinutes: 13 * 60 + 45, closeMinutes: 14 * 60 + 45 }],
+    });
+    expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2025, month: 2, day: 1 })).toEqual({
+      kind: "SPECIAL",
+      windows: [{ openMinutes: 9 * 60 + 15, closeMinutes: 15 * 60 + 30 }],
     });
     expect(NSE_TRADING_CALENDAR.sessionFor({ year: 2026, month: 12, day: 18 }).kind).toBe(
       "REGULAR",

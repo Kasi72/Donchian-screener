@@ -18,6 +18,10 @@ const CSV_HEADERS = [
   "signalTier",
   "tierScore",
   "entryReadiness",
+  "reversalStage",
+  "executionPermission",
+  "contradictionRisk",
+  "experimentalHighTrigger",
   "tierReason",
   "tierWarnings",
   "signalTime",
@@ -107,6 +111,7 @@ const CSV_HEADERS = [
 ] as const;
 
 const recommendationSchema = z.object({
+  decision: z.object({ stage:z.string(), permission:z.string(), contradiction:z.string(), trigger:z.number().positive() }).optional(),
   recommendation: z.literal("BUY"),
   symbol: z.string(),
   yahooSymbol: z.string(),
@@ -305,6 +310,10 @@ export function scanResultsToCsv(results: readonly z.infer<typeof resultSchema>[
       signalTier: recommendation?.signalTier,
       tierScore: recommendation?.tierScore,
       entryReadiness: recommendation?.entryReadiness,
+      reversalStage: recommendation?.decision?.stage,
+      executionPermission: recommendation?.decision?.permission,
+      contradictionRisk: recommendation?.decision?.contradiction,
+      experimentalHighTrigger: recommendation?.decision?.trigger,
       tierReason: recommendation?.tierReason,
       tierWarnings: recommendation?.tierWarnings?.join("; "),
       signalTime: recommendation?.signalTime,

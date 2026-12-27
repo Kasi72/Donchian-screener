@@ -5,6 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { BuyRecommendation } from "@/lib/signals/scan-symbol";
 import { displayedGate, traderAssessmentFields } from "@/lib/signals/trader-assessment";
 import { tierLabel } from "@/lib/signals/signal-tier";
+import { executionReview } from "@/lib/signals/decision";
 import { buildWhatsAppSummary, exportTraderTearSheet, type TearSheetFormat } from "@/lib/export/trader-tear-sheet";
 
 const dateFormatter = new Intl.DateTimeFormat("en-IN", {
@@ -91,6 +92,8 @@ export function SignalDetails({
 }) {
   const [exportFormat, setExportFormat] = useState<TearSheetFormat>("pdf");
   const [exportError, setExportError] = useState<string | null>(null);
+  const [inputs,setInputs] = useState(["","",""]);
+  const review = inputs.every(x=>x.trim()) ? executionReview(recommendation,Number(inputs[0]),Number(inputs[1]),Number(inputs[2])) : null;
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const confirmation = recommendation.confirmation;
   const sequential = recommendation.sequentialEvidence;
@@ -327,6 +330,7 @@ export function SignalDetails({
           </header>
           <DetailSection title="Decision" description="Start here: identify the setup, judge the evidence, then check whether the trade is actionable.">
             <div className="details-subgroups">
+              <DetailGroup title="Setup vs execution" fields={pickDecisionFields(["Technical setup","Reversal stage","Execution permission","Contradictions","Experimental high trigger","Swing breakout scenario","Demand / acceleration","Five-bar support reclaim"])} />
               <DetailGroup title="Signal verdict" fields={verdictFields} />
               <DetailGroup title="Trade readiness" fields={readinessFields} />
               <DetailGroup title="Trader interpretation" fields={interpretationFields} />
@@ -334,6 +338,15 @@ export function SignalDetails({
           </DetailSection>
           <DetailSection title="Trade plan" description="Prices and risk levels derived from the completed signal candle.">
             <DetailGrid fields={tradeFields} />
+            <details>
+              <summary>Check a proposed fill after costs</summary>
+              <p>Scenario only. Include spread in slippage. A price check cannot override execution warnings.</p>
+              <div className="details-grid">
+                {["Proposed price (₹)","Slippage per side (bps)","Fees and taxes per side (bps)"].map((label,i)=>
+                  <label key={label}>{label}<input type="number" min="0" step="any" value={inputs[i]} onChange={event=>setInputs(inputs.map((x,j)=>j===i?event.target.value:x))}/></label>)}
+              </div>
+              <p>{review ? [review.status,"Fill "+formatPrice(review.entry),...(review.risk!==undefined?["Risk "+formatPrice(review.risk),"Net T1 "+review.netR!.toFixed(2)+"R"]:[])].join(" · ") : "Enter price and both cost estimates."}</p>
+            </details>
           </DetailSection>
           <DetailSection title="Donchian validation" description="The original reversal rule remains the non-negotiable BUY gate.">
             <DetailGrid fields={donchianFields} />

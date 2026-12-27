@@ -413,7 +413,7 @@ export function ScanResults({
                     </td>
                     <td className="number-cell">{result.recommendation?.tierScore?.toFixed(1) ?? "—"}</td>
                     <td className={`table-readiness table-readiness--${result.recommendation?.entryReadiness?.toLowerCase() ?? "none"}`}>
-                      {result.recommendation?.entryReadiness?.replaceAll("_", " ") ?? "—"}
+                      {recommendation?.decision?.permission ?? recommendation?.entryReadiness?.replaceAll("_", " ") ?? "—"}
                     </td>
                     <td className="number-cell">{formatPrice(recommendation?.entry)}</td>
                     <td className="number-cell">{formatPrice(recommendation?.stop)}</td>

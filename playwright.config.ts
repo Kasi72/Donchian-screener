@@ -16,7 +16,9 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      // Use the installed stable browser on managed Windows hosts, where
+      // Playwright's per-sandbox browser cache can be ephemeral.
+      use: { ...devices["Desktop Chrome"], channel: "chrome" },
     },
   ],
 });

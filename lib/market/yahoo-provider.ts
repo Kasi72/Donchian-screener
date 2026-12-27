@@ -6,6 +6,8 @@ import YahooFinance from "yahoo-finance2";
 import { normalizeCandles, type YahooCandle } from "./normalize-candles";
 import { latestExpectedNseCompletion, nseCandleEligibility } from "./nse-session";
 import { aggregateCompletedDailyCandles } from "./aggregate-candles";
+import { auditAggregates } from "./aggregate-audit";
+import { restoreSpecialSessions } from "./special-equity-sessions";
 import {
   BoundedCandleCache,
   GLOBAL_CANDLE_CACHE,
@@ -218,8 +220,11 @@ export class YahooMarketDataProvider implements MarketDataProvider {
           () => this.client.chart(symbol, options, { fetchOptions: { signal } }),
           signal,
         );
+        const raw = repairCompletedDailySnapshot(result.quotes, result.meta, sourceTimeframe, now);
+        const quotes = sourceTimeframe === "1d" ? await restoreSpecialSessions(symbol, raw, now) : raw;
+        if (signal.aborted) throw signal.reason;
         const source = normalizeCandles(
-          repairCompletedDailySnapshot(result.quotes, result.meta, sourceTimeframe, now),
+          quotes,
           sourceTimeframe,
           now,
           {
@@ -234,6 +239,7 @@ export class YahooMarketDataProvider implements MarketDataProvider {
                 return {
                   status: candles.length < 100 ? "INSUFFICIENT_HISTORY" as const : "OK" as const,
                   candles,
+                  aggregateAudit:auditAggregates(source.candles,candles,timeframe as "1wk"|"1mo"),
                   asOf: candles.at(-1)?.time ?? 0,
                   adjustmentMode,
                 };
@@ -242,7 +248,7 @@ export class YahooMarketDataProvider implements MarketDataProvider {
         const response: CandleResponse = {
           ...normalized,
           provenance: {
-            providerId: "yahoo-chart-v1",
+            providerId: quotes === raw ? "yahoo-chart-v1" : "yahoo-chart-v1+nse-bhavcopy",
             snapshotHash: createHash("sha256").update(JSON.stringify({ symbol, timeframe, adjustmentMode, candles: normalized.candles })).digest("hex"),
             consensus: "SINGLE_SOURCE",
           },

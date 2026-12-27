@@ -1,0 +1,13 @@
+import "./register-signal-typescript.mjs";
+import {readFileSync,writeFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {createHash} from "node:crypto";
+const {validationReport}=await import("../lib/signals/validation-report.ts");
+const [directory,output]=process.argv.slice(2);
+if(!directory||!output) throw new Error("Usage: npm run research:validate -- dataset-directory new-report.json");
+const raw=readFileSync(resolve(directory,"observations.jsonl"));
+const manifest=JSON.parse(readFileSync(resolve(directory,"manifest.json"),"utf8"));
+if(createHash("sha256").update(raw).digest("hex")!==manifest.observationsSha256) throw new Error("Dataset checksum mismatch");
+const records=raw.toString().split(/\r?\n/).filter(Boolean).map(s=>JSON.parse(s));
+writeFileSync(output,JSON.stringify({status:"RESEARCH_ONLY",generatedAt:new Date().toISOString(),manifest,reports:validationReport(records)},null,2),{flag:"wx"});
+console.log("Validation report saved; live probabilities remain disabled.");

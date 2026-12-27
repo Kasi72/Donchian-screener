@@ -6,6 +6,7 @@ import { ScanResults, type ScanResultsProjection } from "@/components/scan-resul
 import type { UniverseInstrument, UniverseParseResult } from "@/lib/domain/types";
 import type { Timeframe } from "@/lib/market/provider";
 import type { ScanItemResult } from "@/lib/signals/scan-symbol";
+import { key, loadWatch, updateWatch, type Watch } from "@/lib/signals/watch";
 
 type WorkPhase =
   | "empty"
@@ -177,6 +178,13 @@ function isBuyRecommendation(value: unknown, symbol: string): boolean {
   if (!isRecord(value)) {
     return false;
   }
+  const d = value.decision;
+  if (d !== undefined && (!isRecord(d) || typeof d.stage !== "string" ||
+    typeof d.permission !== "string" || typeof d.contradiction !== "string" ||
+    !Array.isArray(d.reasons) || !d.reasons.every(x=>typeof x==="string") ||
+    !isFiniteNumber(d.trigger) || d.period !== value.autoPeriod ||
+    ![d.demand,d.acceleration,d.swing].every(x=>x===null || isFiniteNumber(x)) ||
+    ![value.signalLow,value.signalHigh,value.signalOpen,value.signalClose].every(isFiniteNumber))) return false;
   return (
     value.recommendation === "BUY" &&
     value.symbol === symbol &&
@@ -262,6 +270,8 @@ export function ScanForm() {
   const [parseResult, setParseResult] = useState<UniverseParseResult>();
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
   const [results, setResults] = useState<ScanItemResult[]>([]);
+  const [history, setHistory] = useState<Watch[]>([]);
+  const [storageFailed,setStorageFailed] = useState(false);
   const [resultFilter, setResultFilter] = useState<ResultFilter>("ALL");
   const [scanProgress, setScanProgress] = useState(0);
   const [projection, setProjection] = useState<ScanResultsProjection>({ filtered: [], selected: [] });
@@ -399,10 +409,14 @@ export function ScanForm() {
     setPhase("scanning");
 
     try {
+      let saved: Watch[] = [];
+      try { saved = loadWatch(); } catch { setStorageFailed(true); }
+      const universe = new Set(instruments.map(row=>row.symbol));
+      const tracked = [...new Set(saved.filter(w=>w.timeframe===timeframe && universe.has(w.symbol)).map(w=>w.symbol))];
       const response = await fetch("/api/scans", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ instruments, timeframe }),
+        body: JSON.stringify({ instruments, timeframe, ...(tracked.length ? {tracked} : {}) }),
         signal: request.controller.signal,
       });
       if (!ownsRequest(request)) {
@@ -420,7 +434,11 @@ export function ScanForm() {
       if (!parsedResults) {
         throw new Error("The server returned invalid scan results.");
       }
-      setResults(parsedResults);
+      const updated = updateWatch(saved,parsedResults,timeframe);
+      setHistory(updated.filter(w=>w.timeframe===timeframe && universe.has(w.symbol)));
+      try { if(updated.length) localStorage.setItem(key,JSON.stringify(updated)); } catch { setStorageFailed(true); }
+      setResults(parsedResults.map(row=>row.followup ? {...row,followup:undefined} : row));
+      if (parsedResults.length && parsedResults.every(r=>!["BUY","NO_SIGNAL","OK"].includes(r.status))) setResultFilter("DATA_ISSUE");
       setScanProgress(100);
       setPhase("complete");
     } catch (cause) {
@@ -623,7 +641,8 @@ export function ScanForm() {
           ) : null}
           {(phase === "complete" || phase === "exporting") && results.length > 0 ? (
             <p className="progress-copy">
-              Scan complete: {plural(buyCount, "BUY signal")} across {plural(results.length, "result")}.
+              {warningCount === results.length ? "Scan inconclusive: no instruments could be evaluated. Review data warnings." :
+                <>Scan complete: {plural(buyCount, "BUY signal")} across {plural(results.length, "result")}.</>}
             </p>
           ) : null}
         </div>
@@ -631,6 +650,15 @@ export function ScanForm() {
       </section>
 
       <section className="results-area" aria-labelledby="results-heading">
+        {storageFailed && <p>Browser storage unavailable. Setup history may not persist.</p>}
+        {results.length>0 && history.length>0 && <details>
+          <summary>Setup history · {history.length} · {timeframe}</summary>
+          <p>Last 500 setups on this browser. Rescan within 11 bars. Follow-up requires complete sessions; weekly/monthly bars require their underlying daily audit. Excursions use reference prices, not fills.</p>
+          {history.slice().reverse().map(w=><p key={w.symbol+w.time}>
+            <strong>{w.symbol} · {new Date(w.time).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})} · {w.stale?"Unverified — history missing or revised":w.stage}</strong>
+            {" · "}Peak {w.peak} · {w.age}/10 bars · DC {w.period} · Reference ₹{w.entry} · Stop ₹{w.stop} · Targets ₹{w.target1} / ₹{w.target2} · Adverse ₹{w.mae.toFixed(2)} · Favourable ₹{w.mfe.toFixed(2)}
+          </p>)}
+        </details>}
         <div className="results-heading-row">
           <h2 id="results-heading">Scan results</h2>
           <label>

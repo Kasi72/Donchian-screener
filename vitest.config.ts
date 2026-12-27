@@ -12,5 +12,8 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
+    // Keep the release gate stable on memory-constrained Windows hosts.
+    fileParallelism: false,
+    maxWorkers: 1,
   },
 });

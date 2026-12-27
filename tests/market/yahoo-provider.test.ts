@@ -8,6 +8,8 @@ import {
   type YahooChartClient,
 } from "@/lib/market/yahoo-provider";
 import type { YahooCandle } from "@/lib/market/normalize-candles";
+import { bullishRollover } from "@/lib/signals/donchian";
+import { NSE_TRADING_CALENDAR } from "@/lib/market/nse-session";
 import {
   BoundedCandleCache,
   GlobalRequestThrottle,
@@ -42,6 +44,33 @@ function clientReturning(quotes: YahooCandle[]): YahooChartClient {
 }
 
 describe("YahooMarketDataProvider", () => {
+  it("repairs the 400 vs 401 daily boundary without shifting shorter windows", async () => {
+    const quotes: YahooCandle[] = [];
+    for (let t = Date.parse("2025-05-09T09:15:00+05:30"); t <= Date.parse("2026-12-18T09:15:00+05:30"); t += 86400000) {
+      const d = new Date(t);
+      const day = d.toISOString().slice(0,10);
+      const session = NSE_TRADING_CALENDAR.sessionFor({year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()});
+      if (day === "2026-01-15") {
+        quotes.push({date:t,open:260.15,high:260.15,low:260.15,close:260.15,volume:0});
+      } else if (session.windows && day !== "2026-02-01") {
+        quotes.push({date:t,open:220,high:232,low:day==="2025-05-09"?212.85:day==="2026-12-18"?214.77:215.31,close:229.78,volume:1000});
+      }
+    }
+    const fetchReport = vi.fn(async (url: string) => new Response(
+      "SYMBOL,SERIES,DATE1,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,CLOSE_PRICE,TTL_TRD_QNTY\nNLCINDIA,EQ," +
+      (url.includes("01022026") ? "01-Feb-2026,260.90,265,243.85,245.90,1603907" : "08-Nov-2026,238.99,242,238.13,241.56,236769")));
+    vi.stubGlobal("fetch", fetchReport);
+    try {
+      const provider = new YahooMarketDataProvider({client:clientReturning(quotes)});
+      const result = await provider.getCandles("NLCINDIA.NS","1d",new Date("2026-12-19T12:00:00+05:30"));
+      expect(result.status).toBe("OK");
+      const last = result.candles.length - 1;
+      expect(last).toBe(401);
+      expect(bullishRollover(result.candles,last,400,0.01).passed).toBe(false);
+      expect(bullishRollover(result.candles,last,401,0.01)).toEqual({passed:true,currentLdc:214.77,previousLdc:212.85});
+      expect(fetchReport).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
   const now = new Date(`2026-08-07T16:00:00${IST}`);
 
   it("fetches regular-session candles and normalizes the Yahoo result", async () => {

@@ -54,6 +54,20 @@ export function predictionObservation(
   const t1 = evaluateTradeOutcome(candles, index, r, { ...options, exitTarget: "target1", sameBarPolicy: "stop-first" });
   const t2 = evaluateTradeOutcome(candles, index, r, { ...options, exitTarget: "target2", sameBarPolicy: "stop-first" });
   const optimistic = evaluateTradeOutcome(candles, index, r, { ...options, exitTarget: "target1", sameBarPolicy: "target-first" });
+  const stressed = evaluateTradeOutcome(candles,index,r,{...options,exitTarget:"target1",sameBarPolicy:"stop-first",
+    slippageBps:execution.slippageBps*2,feeBps:execution.feeBps*2});
+  // Freeze levels. A breakout at a later close can only enter at the next open.
+  let breakout = null;
+  for(let j=index+1; j<Math.min(index+horizon,candles.length); j++){
+    const bar=candles[j];
+    if(bar.low<=r.stop || bar.high>=r.target1) break;
+    if(r.decision?.swing != null && bar.close>Math.max(candles[index].high,r.decision.swing)){
+      const remaining={...options,horizon:index+horizon-j,sameBarPolicy:"stop-first" as const};
+      breakout={delay:j-index,t1:evaluateTradeOutcome(candles,j,r,{...remaining,exitTarget:"target1"}),
+        t2:evaluateTradeOutcome(candles,j,r,{...remaining,exitTarget:"target2"})};
+      break;
+    }
+  }
   const complete = index + horizon < candles.length;
   // A fixed complete horizon gives every joint label and excursion the same observation period.
   // Even an early stop is withheld from model fitting until this window matures.
@@ -76,6 +90,7 @@ export function predictionObservation(
   }
   return {
     featureVersion: FEATURE_VERSION, labelVersion: LABEL_VERSION,
+    decision:r.decision, stressed, breakout, regime:r.sequentialEvidence?.marketRegime,
     symbol: r.symbol, timeframe: r.timeframe, signalTime: r.signalTime,
     labelEndTime: complete ? candles[index + horizon].time : null,
     features: signalCloseFeatures(candles, index, r),

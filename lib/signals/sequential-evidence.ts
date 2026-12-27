@@ -178,7 +178,7 @@ function solve3(matrix: number[][], vector: number[]): number[] {
   return [a[0][3], a[1][3], a[2][3]];
 }
 
-function causalSavitzkyGolay(candles: Candle[], signalIndex: number, window = SG_WINDOW): { slope: number; curvature: number } {
+export function causalSavitzkyGolay(candles: Candle[], signalIndex: number, window = SG_WINDOW): { slope: number; curvature: number } {
   const start = Math.max(0, signalIndex - window + 1);
   const observations = candles.slice(start, signalIndex + 1).map((candle, index) => ({
     x: index - (signalIndex - start),
